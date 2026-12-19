@@ -1,0 +1,23 @@
+# Build artifacts
+cpu-monitor
+*.o
+*.a
+
+# PCM build output
+third_party/pcm/build/
+
+# Logs
+logs/
+
+# Test binaries
+tests/test_*
+
+# IDE / editor
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Distribution
+*.tar.gz

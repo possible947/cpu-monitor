@@ -1,0 +1,261 @@
+```
+Document: Specification for the cpu-monitor Interface  
+Version: 1.1  
+Status: Draft  
+Author: Viktor  
+Description: This document defines the structure, rules, and behavior of all interface elements in the cpu-monitor program for two display modes: the pseudo‑graphical console interface (CLI) and the GTK4 graphical interface. It establishes a unified interface template that both implementations must follow, including layout rules, formatting requirements, progress‑bar behavior, window structure, and tab support.
+```
+
+# 1. General Requirements
+
+## 1.1 Interface Modes
+The cpu-monitor program must support two independent interface modes:
+- **CLI pseudo‑graphical interface**, built using `make cli`.
+- **GTK4 graphical interface**, built using `make gui`.
+
+Both interfaces must follow the same structural rules and display logic.
+
+## 1.2 Tabs
+The interface must support a tab system.  
+At this stage, only the **CPU** tab is implemented.  
+The architecture must allow adding future tabs (Memory, IO, GPU, etc.).
+
+## 1.3 NUMA Structure
+The number of columns in the interface equals the number of NUMA nodes in the system.  
+Each column displays data related to its corresponding NUMA node.
+
+## 1.4 Fixed Window Size
+The interface window (CLI and GTK4) must have a fixed size computed during program initialization based on:
+- number of NUMA nodes,
+- number of CPU threads,
+- thread line length,
+- header height,
+- monitoring well height.
+
+### 1.4.1 Minimum CLI Window Width
+The **minimum window width for the CLI interface must be at least 80 characters**, matching the standard terminal width.  
+If the computed window width is less than 80 characters, the window must be expanded to 80 characters.
+
+---
+
+# 2. NUMA Column Structure
+
+Each NUMA column consists of three vertical sections:
+
+1. **Header**  
+   Multiple lines containing CPU information:
+   - CPU model,
+   - core/thread count,
+   - additional CPU details.
+
+2. **Thread List**  
+   A list of lines, each representing one CPU thread.
+
+3. **Monitoring Well**  
+   Real-time monitoring lines:
+   - CPU temperature,
+   - CPU power consumption,
+   - other runtime metrics.
+
+Sections must be separated by horizontal lines.
+
+---
+
+# 3. Thread Line Format
+
+## 3.1 General Format
+Each thread line must follow this fixed format:
+
+```
+NNN| FFFF MHz | LL%
+```
+
+Where:
+- **NNN** — thread ID with leading zeros,
+- **FFFF** — thread frequency with a leading space,
+- **LL** — thread load percentage.
+
+## 3.2 Thread ID Rules
+The number of digits is determined by the highest thread ID:
+- 64 threads → `00–63`
+- 128 threads → `000–127`
+
+All thread IDs must have equal width.
+
+## 3.3 Frequency Formatting Rules
+Frequency must have a fixed width sufficient for the maximum frequency value:
+- Example range: ` 800 MHz` – `3600 MHz`
+- Smaller values must include a leading space.
+
+## 3.4 Fixed Column Width
+Column width is determined **only by the thread line length**.  
+The header and monitoring well must not affect column width.
+
+---
+
+# 4. Load Progress Bar
+
+## 4.1 General Rules
+The load progress bar must behave as a **background for the thread line**, not as a separate element.  
+The progress bar length equals the thread line length.
+
+Progress bar color depends on the frequency range:
+- low frequency → blue,
+- nominal frequency → green,
+- turbo range → orange.
+
+## 4.2 CLI Mode
+In the pseudo‑graphical interface, the progress bar is implemented as a **background color** behind the thread line:
+- a portion of the line is colored according to the load percentage,
+- the text is drawn on top of the colored background.
+
+## 4.3 GTK4 Mode
+In GTK4, the progress bar must appear **under the thread line text**, creating the effect of a colored background.
+
+Allowed implementations:
+
+### 1. Element Overlay (preferred)
+Use `GtkOverlay`:
+- bottom layer: colored progress bar,
+- top layer: thread line text.
+
+### 2. Custom Background Rendering
+If overlaying is not feasible:
+- draw the background in a `GtkDrawingArea`,
+- render the text on top.
+
+In both cases:
+- background width = thread line width,
+- background color = frequency range color.
+
+---
+
+# 5. Status Line
+
+A global status line is displayed at the bottom of the window.  
+It must include:
+- hotkeys,
+- current update interval,
+- MSR access state (`msr on` / `msr off`).
+
+Example:
+
+```
+q - quit | i - interval | m - root restart | msr: ON | interval: 1s
+```
+
+---
+
+# 6. Hotkeys
+
+- **q** — exit the program.  
+- **i** — enter update interval in seconds.  
+- **m** — request program restart with root privileges.  
+  If restart is not feasible, the program must inform the user that manual restart is required.
+
+---
+
+# 7. Initialization and Global Parameters
+
+During startup, the program must:
+
+1. Detect system configuration:
+   - number of NUMA nodes,
+   - number of threads,
+   - frequency ranges,
+   - maximum frequency and thread ID.
+
+2. Compute global interface parameters:
+   - thread line length,
+   - column width,
+   - header height,
+   - monitoring well height,
+   - window dimensions (respecting the **minimum 80‑character width** for CLI).
+
+3. Store these parameters in a global structure accessible to both interfaces.
+
+---
+
+# 8. Architectural Requirements
+
+## 8.1 Logic and Interface Separation
+The program must be modular:
+- data collection module,
+- layout computation module,
+- CLI interface module,
+- GTK4 interface module,
+- tab management module.
+
+## 8.2 Unified Interface Template
+Both interfaces must follow identical rules:
+- thread line format,
+- column width,
+- column structure,
+- window structure,
+- progress bar behavior.
+
+---
+
+# 9. Extensibility Requirements
+
+The architecture must support:
+- adding new tabs (Memory, IO, GPU),
+- adding new monitoring metrics,
+- modifying thread line format without rewriting interface logic.
+
+---
+
+# 10. Appendix: Visual Examples
+
+## 10.1 CLI (Pseudo‑Graphical)
+
+```
++----------------------------------------------------------------------------------+
+| NUMA 0                               | NUMA 1                                    |
+|--------------------------------------|--------------------------------------------|
+| Intel(R) Xeon(R) CPU E5-2690 v4      | Intel(R) Xeon(R) CPU E5-2690 v4            |
+| 14 cores / 28 threads                | 14 cores / 28 threads                      |
+|--------------------------------------|--------------------------------------------|
+| 000| 3600 MHz | 65%                  | 028| 3600 MHz | 70%                        |
+| [background: green, 65% width]       | [background: green, 70% width]             |
+| 001| 1200 MHz | 10%                  | 029| 1200 MHz | 15%                        |
+| [background: blue, 10% width]        | [background: blue, 15% width]              |
+| ...                                  | ...                                        |
+|--------------------------------------|--------------------------------------------|
+| Temp: 62°C                           | Temp: 64°C                                 |
+| Power: 85W                           | Power: 88W                                 |
++----------------------------------------------------------------------------------+
+| q - quit | i - interval | m - root restart | msr: ON | interval: 1s               |
++----------------------------------------------------------------------------------+
+```
+
+## 10.2 GTK4 (Concept)
+
+```
++------------------------------+   +------------------------------+
+| Intel(R) Xeon(R) CPU ...    |   | Intel(R) Xeon(R) CPU ...    |
+| 14 cores / 28 threads        |   | 14 cores / 28 threads        |
+|------------------------------|   |------------------------------|
+| [Overlay]                    |   | [Overlay]                    |
+|   background: green 65%      |   |   background: green 70%      |
+|   text: "000| 3600 MHz |65%" |   |   text: "028| 3600 MHz |70%" |
+| [Overlay]                    |   | [Overlay]                    |
+|   background: blue 10%       |   |   background: blue 15%       |
+|   text: "001| 1200 MHz |10%" |   |   text: "029| 1200 MHz |15%" |
+| ...                          |   | ...                          |
+|------------------------------|   |------------------------------|
+| Temp: 62°C                   |   | Temp: 64°C                   |
+| Power: 85W                   |   | Power: 88W                   |
++------------------------------+   +------------------------------+
+```
+
+---
+
+# 11. Conclusion
+
+This document defines a unified, strict interface specification for the cpu-monitor program, covering window structure, formatting rules, progress bar behavior, sizing requirements (including the **minimum 80‑character CLI width**), and architectural constraints.  
+Both CLI and GTK4 implementations must adhere to these rules to ensure consistent visual behavior and future extensibility.
+
+```
+End of document
+```

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CPU Monitor
+Comment=Per-thread load, frequency, temperature and power of Intel CPUs
+Exec=cpu-monitor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=cpu;monitor;temperature;frequency;power;numa;
+StartupNotify=false
